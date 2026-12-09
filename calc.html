@@ -709,7 +709,7 @@
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="덤프" value="0.25"> 덤프(25%)</label>
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="통행제한" value="0.3"> 통행제한(30%)</label>
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="험로" value="0.2"> 험로오지(20%)</label>
-            <label class="sc-item" title="부대조항 18조: 화주의 재작업 요청으로 인해 항만 등에 기 운송된 적컨테이너를 화주문전으로 운송한 뒤 재작업하여 항만 등으로 다시 운송하는 경우, 해당구간 왕복운임의 150%를 적용한다."><input type="checkbox" id="chkRework" class="sc-rework-check" onchange="toggleRework(this.checked)"> 재작업(150%) ⓘ</label>
+            <label class="sc-item" id="reworkItem" style="display:none;" title="부대조항 18조: 화주의 재작업 요청으로 인해 항만 등에 기 운송된 적컨테이너를 화주문전으로 운송한 뒤 재작업하여 항만 등으로 다시 운송하는 경우, 해당구간 왕복운임의 150%를 적용한다."><input type="checkbox" id="chkRework" class="sc-rework-check" onchange="toggleRework(this.checked)"> 재작업(150%) ⓘ</label>
         </div>
         
         <div class="flex-inputs">
@@ -723,13 +723,8 @@
     </div>
 
     <div class="wait-box" id="waitBox">
-        <div class="wait-title">⏱ 대기료 <span>(부대조항 25조 · 견적과 별도로 계산)</span></div>
-        <div class="wait-seg">
-            <button type="button" id="waitSegNone" class="on" onclick="setWaitPlace('none')">없음</button>
-            <button type="button" id="waitSegPort" onclick="setWaitPlace('port')">⚓ 항만 부두</button>
-            <button type="button" id="waitSegDoor" onclick="setWaitPlace('door')">🏭 화주 문전</button>
-        </div>
-        <div id="waitInputs" style="display:none;">
+        <div class="wait-title">⏱ 화주 문전 대기료 <span>(부대조항 25조 · 견적과 별도로 계산)</span></div>
+        <div id="waitInputs">
             <div class="wait-time">
                 <label><span id="waitStartLbl">도착시간</span> <input type="text" class="wait-hm" inputmode="numeric" maxlength="5" placeholder="0930" autocomplete="off" onfocus="this.select()" oninput="onWaitTimeTyping(this)" onblur="formatWaitTime(this)" onkeydown="waitTimeKey(event, this)" id="waitStart"></label>
                 <span>→</span>
@@ -32773,6 +32768,7 @@ function switchEra(era) {
     });
     updateCmpLabels();
     document.getElementById('kakaoSuggestList').classList.remove('open');
+    updateReworkAvailability(); // 결과 재계산 전에 재작업 표시/해제
     restoreEraState(era);
     refreshDistTable(); // 거리별 운임표도 선택한 시기 기준으로 갱신
 }
@@ -32790,6 +32786,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const latestEra = [4, 3].find(n => new Date() >= ERA_START[n]);
     if (latestEra) switchEra(latestEra);
     updateCmpLabels();
+    updateReworkAvailability();
+    updateWaitBox();
 });
 let currentItem = null;
 let lastResult = { q40: 0, q20: 0, r40: 0, r20: 0, amt40: 0, amt20: 0, listForCopy40: '', listForCopy20: '', hasSurcharge: false, isMultiSurcharge: false };
@@ -32822,6 +32820,19 @@ function toggleRework(on) {
     if (note) note.style.display = isReworkMode ? '' : 'none';
     calculateFare();
 }
+// 재작업 항목은 27년 1월(2027년 고시) 운임에서만 표시 — 다른 시기로 바꾸면 체크 해제
+function updateReworkAvailability() {
+    const ok = currentEra === 4;
+    const item = document.getElementById('reworkItem');
+    if (item) item.style.display = ok ? '' : 'none';
+    if (!ok && isReworkMode) {
+        isReworkMode = false;
+        const chk = document.getElementById('chkRework');
+        if (chk) chk.checked = false;
+        const note = document.getElementById('reworkNote');
+        if (note) note.style.display = 'none';
+    }
+}
 // 복사 문구 공통: 재작업 안내
 function reworkNotes() {
     return isReworkMode ? { label: ' / 재작업 운송(왕복운임 150%) 적용', notes: '\n※ 최초 운송 운임(100%)은 별도 청구' } : { label: '', notes: '' };
@@ -32830,7 +32841,7 @@ function reworkNotes() {
 // 대기료(부대조항 25조) — 작업이 끝난 뒤 청구하는 비용이라 견적과 별도로 계산 (도착~완료 시간으로 대기시간 자동 계산)
 //  가. 항만 부두: 20·40FT 공통 1시간 초과 시 30분당 20,000원 (30분 미만은 버림)
 //  나. 화주 문전(작업시간 포함): 20FT 2시간, 40FT 2시간 30분 초과분 30분 단위 20,000원 (30분 미만도 30분)
-let waitPlace = 'none';
+const waitPlace = 'door'; // 대기료는 화주 문전만 계산 (항만 부두 대기는 제외)
 const WAIT_UNIT_FEE = 20000;
 // 시간 입력: 숫자만 쳐도 됨 — "930"/"0930" → 09:30, "1340" → 13:40, "9" → 09:00, "13:40"·"13시40분"도 가능
 function parseHM(v) {
@@ -32885,11 +32896,11 @@ function fmtDuration(min) {
 function calcWaitFee() {
     const min = getWaitMinutes();
     const r = { place: waitPlace, min, w20: 0, w40: 0, d20: null, d40: null };
-    if (waitPlace === 'none' || min == null) return r;
+    if (min == null) return r;
     ['20', '40'].forEach(ft => {
-        const free = waitPlace === 'port' ? 60 : (ft === '40' ? 150 : 120);
+        const free = ft === '40' ? 150 : 120;
         const over = Math.max(0, min - free);
-        const units = waitPlace === 'port' ? Math.floor(over / 30) : Math.ceil(over / 30);
+        const units = Math.ceil(over / 30); // 30분 미만 잔여시간도 30분으로 산정
         r['w' + ft] = units * WAIT_UNIT_FEE;
         r['d' + ft] = { free, over, units };
     });
@@ -32902,23 +32913,11 @@ function waitCalcText(d) {
     if (d.units === 0) return `초과 ${fmtDuration(d.over)} (30분 미만 미청구)`;
     return `초과 ${fmtDuration(d.over)} → 30분×${d.units}회`;
 }
-function setWaitPlace(p) {
-    waitPlace = p;
-    [['None', 'none'], ['Port', 'port'], ['Door', 'door']].forEach(([k, v]) =>
-        document.getElementById('waitSeg' + k)?.classList.toggle('on', v === p));
-    updateWaitBox();
-}
 function onWaitTimeInput() { updateWaitBox(); }
 function updateWaitBox() {
     const inputs = document.getElementById('waitInputs');
     if (!inputs) return;
-    inputs.style.display = waitPlace === 'none' ? 'none' : '';
-    if (waitPlace === 'none') return;
-    document.getElementById('waitStartLbl').innerText = waitPlace === 'port' ? '도착요청' : '도착시간';
-    document.getElementById('waitEndLbl').innerText = waitPlace === 'port' ? '상하차·송장완료' : '작업완료';
-    document.getElementById('waitRule').innerHTML = waitPlace === 'port'
-        ? '항만 부두: 20·40FT 공통 <b>1시간</b> 무료, 초과분 <b>30분당 20,000원</b> (원인제공자 부담)'
-        : '화주 문전(작업시간 포함): <b>20FT 2시간 / 40FT 2시간 30분</b> 무료, 초과분 <b>30분 단위 20,000원</b> (30분 미만도 30분)';
+    document.getElementById('waitRule').innerHTML = '20FT <b>2시간</b> / 40FT <b>2시간 30분</b> 무료(작업시간 포함), 초과분 <b>30분 단위 20,000원</b> (30분 미만도 30분)';
     const w = calcWaitFee();
     document.getElementById('waitDur').innerText = w.min == null ? '도착·완료 시간을 숫자로 입력하세요 (예: 0930 → 1340)' : '';
     document.getElementById('waitLbl40').innerText = isFT45Mode ? '45FT' : '40FT';
@@ -32931,19 +32930,18 @@ function copyWaitFee() {
     const w = calcWaitFee();
     const btn = document.getElementById('waitCopyBtn');
     if (w.min == null) { alert('도착시간과 작업완료 시간을 입력하세요.'); return; }
-    const placeLbl = w.place === 'port' ? '항만 부두' : '화주 문전';
     const s = hmText(parseHM(document.getElementById('waitStart').value)), e = hmText(parseHM(document.getElementById('waitEnd').value));
     const addr = currentItem && currentItem.s !== '거리별 운임'
         ? (currentItem.g ? `${currentItem.s} ${currentItem.g} ${currentItem.e}` : `${currentItem.s} ${currentItem.e}`) : '';
     const label40 = isFT45Mode ? '45' : '40';
     const text = `[ 대기료 안내 ]
-▶ 장소 : ${placeLbl}${addr && w.place === 'door' ? ` (${addr})` : ''}
+▶ 장소 : 화주 문전${addr ? ` (${addr})` : ''}
 ◆ 대기 : ${s} → ${e}
 
 ■ 20FT  ${w.w20.toLocaleString()}원  (${waitCalcText(w.d20)})
 ■ ${label40}FT  ${w.w40.toLocaleString()}원  (${waitCalcText(w.d40)})
 
-※ 부가세 별도 / 부대조항 25조: ${w.place === 'port' ? '항만 부두 1시간 초과 시 30분당 20,000원' : '화주 문전 20FT 2시간·40FT 2시간30분 초과 시 30분 단위 20,000원'}`;
+※ 부가세 별도 / 부대조항 25조: 화주 문전 20FT 2시간·40FT 2시간30분 초과 시 30분 단위 20,000원`;
     navigator.clipboard.writeText(text).then(() => {
         btn.innerText = '✅ 복사 완료!';
         setTimeout(() => { btn.innerText = '📋 대기료 내용 복사'; }, 1500);
