@@ -685,6 +685,8 @@
         .wait-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 0.82rem; color: #334155; }
         .wait-time label { display: flex; align-items: center; gap: 5px; }
         .wait-time input { padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; font-family: inherit; }
+        .wait-time input.wait-hm { width: 70px; text-align: center; font-weight: 600; letter-spacing: 0.5px; }
+        .wait-clear { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #475569; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
         .wait-dur { font-size: 0.8rem; color: #1e3a8a; font-weight: 700; margin-top: 6px; }
         .wait-rule { font-size: 0.72rem; color: #64748b; margin-top: 4px; line-height: 1.6; }
         .wait-res { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
@@ -729,9 +731,10 @@
         </div>
         <div id="waitInputs" style="display:none;">
             <div class="wait-time">
-                <label><span id="waitStartLbl">도착시간</span> <input type="time" id="waitStart" oninput="onWaitTimeInput()"></label>
+                <label><span id="waitStartLbl">도착시간</span> <input type="text" class="wait-hm" inputmode="numeric" maxlength="5" placeholder="0930" autocomplete="off" onfocus="this.select()" oninput="onWaitTimeTyping(this)" onblur="formatWaitTime(this)" onkeydown="waitTimeKey(event, this)" id="waitStart"></label>
                 <span>→</span>
-                <label><span id="waitEndLbl">작업완료</span> <input type="time" id="waitEnd" oninput="onWaitTimeInput()"></label>
+                <label><span id="waitEndLbl">작업완료</span> <input type="text" class="wait-hm" inputmode="numeric" maxlength="5" placeholder="0930" autocomplete="off" onfocus="this.select()" oninput="onWaitTimeTyping(this)" onblur="formatWaitTime(this)" onkeydown="waitTimeKey(event, this)" id="waitEnd"></label>
+                <button type="button" class="wait-clear" onclick="clearWaitTimes()">✕ 지우기</button>
             </div>
             <div class="wait-dur" id="waitDur"></div>
             <div class="wait-rule" id="waitRule"></div>
@@ -32829,9 +32832,45 @@ function reworkNotes() {
 //  나. 화주 문전(작업시간 포함): 20FT 2시간, 40FT 2시간 30분 초과분 30분 단위 20,000원 (30분 미만도 30분)
 let waitPlace = 'none';
 const WAIT_UNIT_FEE = 20000;
+// 시간 입력: 숫자만 쳐도 됨 — "930"/"0930" → 09:30, "1340" → 13:40, "9" → 09:00, "13:40"·"13시40분"도 가능
 function parseHM(v) {
-    const m = /^(\d{1,2}):(\d{2})/.exec(v || '');
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    v = String(v || '').replace(/\s+/g, '');
+    if (!v) return null;
+    let h, m, c;
+    if ((c = /^(\d{1,2})[:시.](\d{0,2})분?$/.exec(v))) { h = +c[1]; m = c[2] === '' ? 0 : +c[2]; }
+    else if (/^\d{1,4}$/.test(v)) { if (v.length <= 2) { h = +v; m = 0; } else { h = +v.slice(0, -2); m = +v.slice(-2); } }
+    else return null;
+    if (h === 24 && m === 0) h = 0;
+    if (h > 23 || m > 59) return null;
+    return h * 60 + m;
+}
+function hmText(min) { return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+function formatWaitTime(el) {
+    const n = parseHM(el.value);
+    if (n != null) el.value = hmText(n);
+    updateWaitBox();
+}
+function onWaitTimeTyping(el) {
+    el.value = el.value.replace(/[^0-9:]/g, '');
+    // 숫자 4자리를 다 치면 HH:MM으로 정리하고, 도착시간이면 작업완료 칸으로 이동
+    if (/^\d{4}$/.test(el.value) && parseHM(el.value) != null) {
+        formatWaitTime(el);
+        if (el.id === 'waitStart') document.getElementById('waitEnd').focus();
+        return;
+    }
+    updateWaitBox();
+}
+function waitTimeKey(e, el) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    formatWaitTime(el);
+    if (el.id === 'waitStart') document.getElementById('waitEnd').focus(); else el.blur();
+}
+function clearWaitTimes() {
+    document.getElementById('waitStart').value = '';
+    document.getElementById('waitEnd').value = '';
+    updateWaitBox();
+    document.getElementById('waitStart').focus();
 }
 function getWaitMinutes() {
     const s = parseHM(document.getElementById('waitStart')?.value);
@@ -32857,7 +32896,11 @@ function calcWaitFee() {
     return r;
 }
 function waitCalcText(d) {
-    return !d ? '' : d.over > 0 ? `무료 ${fmtDuration(d.free)} 초과 ${d.over}분 → ${d.units}회 × 20,000원` : `무료 ${fmtDuration(d.free)} 이내`;
+    // 무료시간(부두 1시간 / 문전 20FT 2시간·40FT 2시간30분)을 뺀 초과시간만 표시
+    if (!d) return '';
+    if (d.over <= 0) return '초과 없음';
+    if (d.units === 0) return `초과 ${fmtDuration(d.over)} (30분 미만 미청구)`;
+    return `초과 ${fmtDuration(d.over)} → 30분×${d.units}회`;
 }
 function setWaitPlace(p) {
     waitPlace = p;
@@ -32877,7 +32920,7 @@ function updateWaitBox() {
         ? '항만 부두: 20·40FT 공통 <b>1시간</b> 무료, 초과분 <b>30분당 20,000원</b> (원인제공자 부담)'
         : '화주 문전(작업시간 포함): <b>20FT 2시간 / 40FT 2시간 30분</b> 무료, 초과분 <b>30분 단위 20,000원</b> (30분 미만도 30분)';
     const w = calcWaitFee();
-    document.getElementById('waitDur').innerText = w.min == null ? '도착·완료 시간을 입력하세요' : `총 대기시간 ${fmtDuration(w.min)}`;
+    document.getElementById('waitDur').innerText = w.min == null ? '도착·완료 시간을 숫자로 입력하세요 (예: 0930 → 1340)' : '';
     document.getElementById('waitLbl40').innerText = isFT45Mode ? '45FT' : '40FT';
     ['20', '40'].forEach(ft => {
         document.getElementById('waitFee' + ft).innerText = w['w' + ft].toLocaleString() + '원';
@@ -32889,13 +32932,13 @@ function copyWaitFee() {
     const btn = document.getElementById('waitCopyBtn');
     if (w.min == null) { alert('도착시간과 작업완료 시간을 입력하세요.'); return; }
     const placeLbl = w.place === 'port' ? '항만 부두' : '화주 문전';
-    const s = document.getElementById('waitStart').value, e = document.getElementById('waitEnd').value;
+    const s = hmText(parseHM(document.getElementById('waitStart').value)), e = hmText(parseHM(document.getElementById('waitEnd').value));
     const addr = currentItem && currentItem.s !== '거리별 운임'
         ? (currentItem.g ? `${currentItem.s} ${currentItem.g} ${currentItem.e}` : `${currentItem.s} ${currentItem.e}`) : '';
     const label40 = isFT45Mode ? '45' : '40';
     const text = `[ 대기료 안내 ]
 ▶ 장소 : ${placeLbl}${addr && w.place === 'door' ? ` (${addr})` : ''}
-◆ 대기 : ${s} → ${e} (${fmtDuration(w.min)})
+◆ 대기 : ${s} → ${e}
 
 ■ 20FT  ${w.w20.toLocaleString()}원  (${waitCalcText(w.d20)})
 ■ ${label40}FT  ${w.w40.toLocaleString()}원  (${waitCalcText(w.d40)})
