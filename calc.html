@@ -670,6 +670,29 @@
         </div>
     </div>
 
+    <style>
+        /* 재작업 운송 · 대기료 */
+        .sc-item:has(.sc-rework-check:checked) { background-color: #fcd34d; border-color: #fbbf24; color: #78350f; }
+        .sc-rework-check { width: 14px; height: 14px; accent-color: #b45309; cursor: pointer; }
+        .rework-note { font-size: 0.72rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 6px 8px; margin-top: 6px; line-height: 1.6; }
+        .wait-box { background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 12px; }
+        .wait-title { font-weight: 700; font-size: 0.88rem; color: #1e293b; margin-bottom: 8px; }
+        .wait-title span { font-weight: 400; font-size: 0.72rem; color: #64748b; }
+        .wait-seg { display: flex; border: 1.5px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+        .wait-seg button { flex: 1; padding: 8px 4px; border: none; background: #fff; font-size: 0.8rem; font-weight: 600; color: #475569; cursor: pointer; }
+        .wait-seg button + button { border-left: 1px solid #e2e8f0; }
+        .wait-seg button.on { background: #1e3a8a; color: #fff; }
+        .wait-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 0.82rem; color: #334155; }
+        .wait-time label { display: flex; align-items: center; gap: 5px; }
+        .wait-time input { padding: 6px; border: 1.5px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; font-family: inherit; }
+        .wait-dur { font-size: 0.8rem; color: #1e3a8a; font-weight: 700; margin-top: 6px; }
+        .wait-rule { font-size: 0.72rem; color: #64748b; margin-top: 4px; line-height: 1.6; }
+        .wait-res { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+        .wait-res > div { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 8px; font-size: 0.75rem; color: #475569; }
+        .wait-res b { display: block; font-size: 0.95rem; color: #b45309; margin-top: 2px; }
+        .wait-res span.calc { display: block; font-size: 0.68rem; color: #64748b; margin-top: 2px; }
+        .wait-info { font-size: 0.72rem; color: #b45309; font-weight: 600; margin-top: 3px; }
+    </style>
     <div class="sc-section">
         <div class="sc-grid">
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="심야" value="0.2"> 심야(20%)</label>
@@ -684,11 +707,39 @@
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="덤프" value="0.25"> 덤프(25%)</label>
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="통행제한" value="0.3"> 통행제한(30%)</label>
             <label class="sc-item"><input type="checkbox" class="sc-check" data-name="험로" value="0.2"> 험로오지(20%)</label>
+            <label class="sc-item" title="부대조항 18조: 화주의 재작업 요청으로 인해 항만 등에 기 운송된 적컨테이너를 화주문전으로 운송한 뒤 재작업하여 항만 등으로 다시 운송하는 경우, 해당구간 왕복운임의 150%를 적용한다."><input type="checkbox" id="chkRework" class="sc-rework-check" onchange="toggleRework(this.checked)"> 재작업(150%) ⓘ</label>
         </div>
         
         <div class="flex-inputs">
             <div>📐 활대품 초과: <input type="number" id="overLength" class="h-input" value="0" oninput="calculateFare()"> cm</div>
             <div>⚖️ 내품 무게: <input type="number" id="weightVal" class="w-input" value="0" oninput="calculateFare()"> 톤</div>
+        </div>
+        <div id="reworkNote" class="rework-note" style="display:none;">
+            🔁 <b>재작업 운송 (왕복운임 150%)</b> — 기본운임 자체를 150%로 만든 뒤 다른 할증을 그 위에 적용합니다.<br>
+            ※ 최초 운송(100%)은 별도 건 → 이 견적은 재작업 운송분만 표시
+        </div>
+    </div>
+
+    <div class="wait-box" id="waitBox">
+        <div class="wait-title">⏱ 대기료 <span>(부대조항 25조 · 견적과 별도로 계산)</span></div>
+        <div class="wait-seg">
+            <button type="button" id="waitSegNone" class="on" onclick="setWaitPlace('none')">없음</button>
+            <button type="button" id="waitSegPort" onclick="setWaitPlace('port')">⚓ 항만 부두</button>
+            <button type="button" id="waitSegDoor" onclick="setWaitPlace('door')">🏭 화주 문전</button>
+        </div>
+        <div id="waitInputs" style="display:none;">
+            <div class="wait-time">
+                <label><span id="waitStartLbl">도착시간</span> <input type="time" id="waitStart" oninput="onWaitTimeInput()"></label>
+                <span>→</span>
+                <label><span id="waitEndLbl">작업완료</span> <input type="time" id="waitEnd" oninput="onWaitTimeInput()"></label>
+            </div>
+            <div class="wait-dur" id="waitDur"></div>
+            <div class="wait-rule" id="waitRule"></div>
+            <div class="wait-res">
+                <div>20FT 대기료<b id="waitFee20">0원</b><span class="calc" id="waitCalc20"></span></div>
+                <div><span id="waitLbl40">40FT</span> 대기료<b id="waitFee40">0원</b><span class="calc" id="waitCalc40"></span></div>
+            </div>
+            <button type="button" id="waitCopyBtn" class="copy-btn copy-btn-full" onclick="copyWaitFee()" style="margin-top:8px; background:#b45309;">📋 대기료 내용 복사</button>
         </div>
     </div>
 
@@ -32752,6 +32803,109 @@ let isCombineMode = false;
 // 45FT 컨테이너(40FT 운임의 112.5%) 적용 여부 - 40FT 견적가에만 적용
 // (규정: 45FT 컨테이너의 안전위탁운임 및 안전운송운임은 40FT 컨테이너 운임의 112.5%를 적용한다)
 let isFT45Mode = false;
+// 재작업 운송(부대조항 18조): 해당구간 왕복운임의 150% — 위탁/운수사간/운송 운임 모두 기본운임 자체를 150%로 만든 뒤
+// 다른 할증을 그 위에 적용한다 (다수 할증 합산 규칙에 넣지 않음, COMBINE·45FT와 같은 방식). 20FT·40FT 모두 적용.
+let isReworkMode = false;
+const REWORK_RATE = 1.5;
+function reworkItem(item) {
+    if (!isReworkMode || !item) return item;
+    const o = { ...item };
+    ['p40t', 'p40b', 'p40s', 'p20t', 'p20b', 'p20s'].forEach(k => { if (typeof o[k] === 'number') o[k] = Math.round(o[k] * REWORK_RATE); });
+    return o;
+}
+function toggleRework(on) {
+    isReworkMode = !!on;
+    const note = document.getElementById('reworkNote');
+    if (note) note.style.display = isReworkMode ? '' : 'none';
+    calculateFare();
+}
+// 복사 문구 공통: 재작업 안내
+function reworkNotes() {
+    return isReworkMode ? { label: ' / 재작업 운송(왕복운임 150%) 적용', notes: '\n※ 최초 운송 운임(100%)은 별도 청구' } : { label: '', notes: '' };
+}
+
+// 대기료(부대조항 25조) — 작업이 끝난 뒤 청구하는 비용이라 견적과 별도로 계산 (도착~완료 시간으로 대기시간 자동 계산)
+//  가. 항만 부두: 20·40FT 공통 1시간 초과 시 30분당 20,000원 (30분 미만은 버림)
+//  나. 화주 문전(작업시간 포함): 20FT 2시간, 40FT 2시간 30분 초과분 30분 단위 20,000원 (30분 미만도 30분)
+let waitPlace = 'none';
+const WAIT_UNIT_FEE = 20000;
+function parseHM(v) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(v || '');
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+function getWaitMinutes() {
+    const s = parseHM(document.getElementById('waitStart')?.value);
+    const e = parseHM(document.getElementById('waitEnd')?.value);
+    if (s == null || e == null) return null;
+    return e >= s ? e - s : e + 1440 - s; // 자정을 넘기면 다음날로 계산
+}
+function fmtDuration(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h && m ? `${h}시간 ${m}분` : h ? `${h}시간` : `${m}분`;
+}
+function calcWaitFee() {
+    const min = getWaitMinutes();
+    const r = { place: waitPlace, min, w20: 0, w40: 0, d20: null, d40: null };
+    if (waitPlace === 'none' || min == null) return r;
+    ['20', '40'].forEach(ft => {
+        const free = waitPlace === 'port' ? 60 : (ft === '40' ? 150 : 120);
+        const over = Math.max(0, min - free);
+        const units = waitPlace === 'port' ? Math.floor(over / 30) : Math.ceil(over / 30);
+        r['w' + ft] = units * WAIT_UNIT_FEE;
+        r['d' + ft] = { free, over, units };
+    });
+    return r;
+}
+function waitCalcText(d) {
+    return !d ? '' : d.over > 0 ? `무료 ${fmtDuration(d.free)} 초과 ${d.over}분 → ${d.units}회 × 20,000원` : `무료 ${fmtDuration(d.free)} 이내`;
+}
+function setWaitPlace(p) {
+    waitPlace = p;
+    [['None', 'none'], ['Port', 'port'], ['Door', 'door']].forEach(([k, v]) =>
+        document.getElementById('waitSeg' + k)?.classList.toggle('on', v === p));
+    updateWaitBox();
+}
+function onWaitTimeInput() { updateWaitBox(); }
+function updateWaitBox() {
+    const inputs = document.getElementById('waitInputs');
+    if (!inputs) return;
+    inputs.style.display = waitPlace === 'none' ? 'none' : '';
+    if (waitPlace === 'none') return;
+    document.getElementById('waitStartLbl').innerText = waitPlace === 'port' ? '도착요청' : '도착시간';
+    document.getElementById('waitEndLbl').innerText = waitPlace === 'port' ? '상하차·송장완료' : '작업완료';
+    document.getElementById('waitRule').innerHTML = waitPlace === 'port'
+        ? '항만 부두: 20·40FT 공통 <b>1시간</b> 무료, 초과분 <b>30분당 20,000원</b> (원인제공자 부담)'
+        : '화주 문전(작업시간 포함): <b>20FT 2시간 / 40FT 2시간 30분</b> 무료, 초과분 <b>30분 단위 20,000원</b> (30분 미만도 30분)';
+    const w = calcWaitFee();
+    document.getElementById('waitDur').innerText = w.min == null ? '도착·완료 시간을 입력하세요' : `총 대기시간 ${fmtDuration(w.min)}`;
+    document.getElementById('waitLbl40').innerText = isFT45Mode ? '45FT' : '40FT';
+    ['20', '40'].forEach(ft => {
+        document.getElementById('waitFee' + ft).innerText = w['w' + ft].toLocaleString() + '원';
+        document.getElementById('waitCalc' + ft).innerText = waitCalcText(w['d' + ft]);
+    });
+}
+function copyWaitFee() {
+    const w = calcWaitFee();
+    const btn = document.getElementById('waitCopyBtn');
+    if (w.min == null) { alert('도착시간과 작업완료 시간을 입력하세요.'); return; }
+    const placeLbl = w.place === 'port' ? '항만 부두' : '화주 문전';
+    const s = document.getElementById('waitStart').value, e = document.getElementById('waitEnd').value;
+    const addr = currentItem && currentItem.s !== '거리별 운임'
+        ? (currentItem.g ? `${currentItem.s} ${currentItem.g} ${currentItem.e}` : `${currentItem.s} ${currentItem.e}`) : '';
+    const label40 = isFT45Mode ? '45' : '40';
+    const text = `[ 대기료 안내 ]
+▶ 장소 : ${placeLbl}${addr && w.place === 'door' ? ` (${addr})` : ''}
+◆ 대기 : ${s} → ${e} (${fmtDuration(w.min)})
+
+■ 20FT  ${w.w20.toLocaleString()}원  (${waitCalcText(w.d20)})
+■ ${label40}FT  ${w.w40.toLocaleString()}원  (${waitCalcText(w.d40)})
+
+※ 부가세 별도 / 부대조항 25조: ${w.place === 'port' ? '항만 부두 1시간 초과 시 30분당 20,000원' : '화주 문전 20FT 2시간·40FT 2시간30분 초과 시 30분 단위 20,000원'}`;
+    navigator.clipboard.writeText(text).then(() => {
+        btn.innerText = '✅ 복사 완료!';
+        setTimeout(() => { btn.innerText = '📋 대기료 내용 복사'; }, 1500);
+    });
+}
 
 function toggleDropdown() {
     document.getElementById('customSelect').classList.toggle('open');
@@ -33634,6 +33788,7 @@ function surchargeAmount(base, items) {
 }
 
 function calcQuote(item, items40, items20) {
+    item = reworkItem(item); // 재작업 운송이면 150% 기준으로 비교
     // 메인 화면 calculateFare와 동일한 순서로 견적가 계산
     // (고시운임 사사오입 → 쉐어율 → 최종운임 사사오입 → COMBINE/45FT → 할증)
     const r1000 = v => Math.round(v / 1000) * 1000;
@@ -34062,12 +34217,14 @@ function calculateFare() {
     // [수정 사항: 계산 순서] 사사오입 ON이면 원본 고시운임을 먼저 1000원 단위로 반올림한 값을
     // '기준값'으로 삼고, 그 다음에 할증/쉐어율을 반영한다 (사사오입 → 쉐어율 → 할증 순서).
     // 복사용을 위해 원본 고시 운수사간 운임도 이 기준값으로 보관.
-    const baseP40t = isRoundFare ? round1000(currentItem.p40t) : currentItem.p40t;
-    const baseP40b = isRoundFare ? round1000(currentItem.p40b) : currentItem.p40b;
-    const baseP40s = isRoundFare ? round1000(currentItem.p40s) : currentItem.p40s;
-    const baseP20t = isRoundFare ? round1000(currentItem.p20t) : currentItem.p20t;
-    const baseP20b = isRoundFare ? round1000(currentItem.p20b) : currentItem.p20b;
-    const baseP20s = isRoundFare ? round1000(currentItem.p20s) : currentItem.p20s;
+    // 재작업 운송이면 고시운임 3종(20/40FT) 모두 150%로 만든 값을 기준으로 이후 계산을 그대로 진행
+    const ci = reworkItem(currentItem);
+    const baseP40t = isRoundFare ? round1000(ci.p40t) : ci.p40t;
+    const baseP40b = isRoundFare ? round1000(ci.p40b) : ci.p40b;
+    const baseP40s = isRoundFare ? round1000(ci.p40s) : ci.p40s;
+    const baseP20t = isRoundFare ? round1000(ci.p20t) : ci.p20t;
+    const baseP20b = isRoundFare ? round1000(ci.p20b) : ci.p20b;
+    const baseP20s = isRoundFare ? round1000(ci.p20s) : ci.p20s;
     // 45FT 모드에서는 운수사간 텍스트용 40FT 원본 운수사 운임도 112.5%로 스케일해서 보관
     currentCarrierBase.b40 = isFT45Mode
         ? (isRoundFare ? round1000(baseP40b * 1.125) : Math.round(baseP40b * 1.125))
@@ -34174,6 +34331,17 @@ function calculateFare() {
     let q20 = q20_unrounded;
     if (isRoundQuote) { q40 = round1000(q40); q20 = round1000(q20); }
     else { q40 = Math.round(q40); q20 = Math.round(q20); }
+
+    // 재작업 운송: 복사 문구에 '기본운임 + 재작업 150% 가산분'으로 나눠 보여주기 위한 재작업 전 견적 기준가
+    const preQ0 = (s, t) => {
+        const rs = isRoundFare ? round1000(s) : s, rt = isRoundFare ? round1000(t) : t;
+        const v = rs - (rs - rt) * discount;
+        return isRoundQuote ? round1000(v) : Math.round(v);
+    };
+    let pre40 = preQ0(currentItem.p40s, currentItem.p40t), pre20 = preQ0(currentItem.p20s, currentItem.p20t);
+    if (isFT45Mode) pre40 = isRoundQuote ? round1000(pre40 * 1.125) : Math.round(pre40 * 1.125);
+    if (isCombineMode) pre20 = isRoundQuote ? round1000(pre20 * 1.8) : Math.round(pre20 * 1.8);
+    lastResult.pre40 = pre40; lastResult.pre20 = pre20;
 
     lastResult.q40 = q40;
     lastResult.q20 = q20;
@@ -34320,8 +34488,9 @@ function calculateFare() {
         if (rowBase) rowBase.style.display = '';
         if (detailTitleText) detailTitleText.innerText = '📝 적용 할증 상세내역 (운수사간 기준)';
     } else {
-        document.getElementById('quoteTitle20').innerText = isCombineMode ? '20FT 최종청구액 (COMBINE 180%)' : '20FT 최종청구액';
-        document.getElementById('quoteTitle40').innerText = isFT45Mode ? '45FT 최종청구액 (40FT×112.5%)' : '40FT 최종청구액';
+        const rwT = isReworkMode ? ' (재작업 150%)' : '';
+        document.getElementById('quoteTitle20').innerText = (isCombineMode ? '20FT 최종청구액 (COMBINE 180%)' : '20FT 최종청구액') + rwT;
+        document.getElementById('quoteTitle40').innerText = (isFT45Mode ? '45FT 최종청구액 (40FT×112.5%)' : '40FT 최종청구액') + rwT;
         document.getElementById('q40').innerText = fmt(q40);
         // [수정 사항 1] 수익 금액 우측에 마진율 추가 표시
         document.getElementById('m40').innerText = `수익: +${fmt(rawMargin40)} (마진율: ${marginRate40}%)`;
@@ -34377,7 +34546,9 @@ function copyQuoteText(ft) {
         const list = (is20 ? lastResult.listForCopy20 : lastResult.listForCopy40) || '';
         const items = hasSurcharge ? list.split('\n').map(parseItem).filter(Boolean) : [];
         const lines = [`■ ${printedType}FT  ${discount > 0 ? '청구운임 ' : ''}${q.toLocaleString()}원`]; // 쉐어 있으면 청구운임임을 표시
-        if (items.length) lines.push(`  · 기본운임  ${base.toLocaleString()}원`);
+        const pre = is20 ? lastResult.pre20 : lastResult.pre40;
+        if (items.length || isReworkMode) lines.push(`  · 기본운임  ${(isReworkMode ? pre : base).toLocaleString()}원`);
+        if (isReworkMode) lines.push(`  · 재작업 운송(왕복운임 150%)  +${(base - pre).toLocaleString()}원`);
         items.forEach(p => lines.push(`  · ${displayLabel(p)}  +${p.amt}원`));
         if (discount > 0 && safe) lines.push(`  · 안전운임  ${safe.toLocaleString()}원`);
         return lines.join('\n');
@@ -34397,7 +34568,8 @@ ${fareLine}
     const surchargeLabel = hasSurcharge ? '할증 포함' : '할증 미포함';
     const combineLabel = (isCombineMode && ft !== '40') ? ' / COMBINE 운송(동일화주 180%) 적용' : '';
     const ft45Label = (isFT45Mode && ft !== '20') ? ' / 45FT 컨테이너(40FT×112.5%) 적용' : '';
-    text += `\n※ 부가세 별도 / ${isOneWay} 기준 / ${surchargeLabel}${combineLabel}${ft45Label}`;
+    const rwn = reworkNotes();
+    text += `\n※ 부가세 별도 / ${isOneWay} 기준 / ${surchargeLabel}${combineLabel}${ft45Label}${rwn.label}${rwn.notes}`;
 
     if (lastResult.isMultiSurcharge) {
         text += `\n※ 다수 할증: 최고 요율 100% + 나머지 50%\n   (상위 3개까지 적용)`;
@@ -34459,7 +34631,7 @@ function buildCarrierQuoteText(ft) {
         const list = (is20 ? carrierList20 : carrierList40) || '';
         const items = hasSurcharge ? list.split('\n').map(parseItem).filter(Boolean) : [];
         const lines = [`■ ${printedType}FT  ${q.toLocaleString()}원`];
-        if (items.length) lines.push(`  · 기본운임  ${base.toLocaleString()}원`);
+        if (items.length) lines.push(`  · 기본운임${isReworkMode ? '(재작업 150%)' : ''}  ${base.toLocaleString()}원`);
         items.forEach(p => lines.push(`  · ${displayLabel(p)}  +${p.amt}원`));
         return lines.join('\n');
     }
@@ -34477,7 +34649,8 @@ ${fareLine}
 
     const surchargeLabel = hasSurcharge ? '할증 포함' : '할증 미포함';
     const ft45CarrierLabel = (isFT45Mode && ft !== '20') ? ' / 45FT 컨테이너(40FT×112.5%) 적용' : '';
-    text += `\n※ 부가세 별도 / ${isOneWay} 기준 / ${surchargeLabel} / 운수사간 거래 기준${ft45CarrierLabel}`;
+    const rwnC = reworkNotes();
+    text += `\n※ 부가세 별도 / ${isOneWay} 기준 / ${surchargeLabel} / 운수사간 거래 기준${ft45CarrierLabel}${rwnC.label}${rwnC.notes}`;
 
     if (lastResult.isMultiSurcharge) {
         text += `\n※ 다수 할증: 최고 요율 100% + 나머지 50%\n   (상위 3개까지 적용)`;
@@ -34567,6 +34740,7 @@ function addToCart() {
         margin40: lastResult.margin40 || 0,
         isFT45: isFT45Mode,        // 45FT 컨테이너(40FT×112.5%) 적용 여부 - 카트/이력/엑셀에서 40FT를 45FT로 표시
         isCombine: isCombineMode,  // COMBINE(20FT×180%) 적용 여부 - 카트/엑셀/PDF 표시 및 재견적에 사용
+        isRework: isReworkMode,    // 재작업 운송(왕복운임 150%) 적용 여부 - 카트/견적서 표시 및 재견적에 사용
     };
 
     cartItems.push(item);
@@ -34649,6 +34823,7 @@ function renderCartList() {
                 ${(it.discount > 0 && it.safe40) ? `<div style="font-size:0.65rem;color:#94a3b8;margin-top:1px;">안전운임 ${it.safe40.toLocaleString()}원</div>` : ''}
             </div>
         </div>
+        ${it.isRework ? `<div style="font-size:0.72rem;color:#b45309;margin-top:5px;">재작업 운송(왕복운임 150%) 적용</div>` : ''}
         ${it.hasSurcharge && it.surchargeText ? `<div style="font-size:0.72rem;color:#64748b;margin-top:5px;">할증: ${it.surchargeText}</div>` : ''}
         ${it.hasSurcharge && it.listForCopy40 ? (() => {
             const lines = it.listForCopy40.split('\n').filter(l => l.trim().startsWith('▪'));
@@ -34742,6 +34917,7 @@ function buildQuoteModel(items) {
             if (anyC && !allC && it.isCombine) tags.push('20FT COMBINE');
             if (any45 && !all45 && it.isFT45) tags.push('45FT');
             if (it.isOneWay === '편도') tags.push('편도');
+            if (it.isRework) tags.push('재작업 150%');
             const lb = it.hasSurcharge && it.surchargeText ? quoteWeightLabel(it, it.surchargeText) : { line: '기본운임', main: '기본운임', sub: '' };
             const tagStr = tags.length ? ` (${tags.join(', ')})` : '';
             const safeOf = (s, q) => num(s) || (it.discount > 0 ? null : num(q));
@@ -35576,12 +35752,13 @@ function openAllOriginCmp() {
         // [버그 수정] 동 이름만 같은 다른 지역(예: 강남구 신사동 → 관악구 신사동)으로 매칭되던 문제
         // → 시도/시군구/읍면동이 모두 같은 지역만 매칭, 없으면 데이터 없음 처리
         const norm = v => (v || '').replace(/\s+/g, '');
-        const match = db[o.type].find(item =>
+        const match0 = db[o.type].find(item =>
             norm(item.s) === norm(currentItem.s) && norm(item.g) === norm(currentItem.g) && norm(item.e) === norm(currentItem.e));
-        if (!match) {
+        if (!match0) {
             results.push({ type: o.type, label: o.label, noData: true });
             return;
         }
+        const match = reworkItem(match0); // 재작업 운송이면 고시운임 3종 모두 150%
 
         const p40sX = match.p40s * ft45x;
         const p40tX = match.p40t * ft45x;
@@ -35619,6 +35796,7 @@ function openAllOriginCmp() {
             surchargeItems: items40, surchargeItems20: items20, isCombine: isCombineMode,
             hasSurcharge: items40.length > 0 || items20.length > 0,
             isFT45: isFT45Mode,
+            isRework: isReworkMode,
         });
     });
 
@@ -35631,6 +35809,7 @@ function openAllOriginCmp() {
     if (discount > 0) conditions.push(`쉐어율 ${Math.round(discount*100)}%`);
     if (isFT45Mode) conditions.push('45FT(40FT×112.5%)');
     if (isCombineMode) conditions.push('COMBINE(20FT×180%)');
+    if (isReworkMode) conditions.push('재작업(150%)');
     document.getElementById('allOriginSubTitle').textContent = `${results[0].dest} | ${conditions.join(' / ')}`;
 
     // 테이블 렌더링
@@ -35704,6 +35883,7 @@ function allOriginAddToCart() {
             r20: Math.round(sumSurchargeRate(r.surchargeItems20 || []) * 100),
             r40: Math.round(sumSurchargeRate(r.surchargeItems || []) * 100),
             isCombine: !!r.isCombine,
+            isRework: !!r.isRework,
             origin: r.label,
             dest: r.dest,
             dist: r.dist,
@@ -36206,6 +36386,8 @@ function calcRequote() {
         if (it.isFT45) base40 = rq(base40 * 1.125);
         // [버그 수정] COMBINE(20FT×180%) 견적이었다면 재견적도 동일하게 유지
         if (it.isCombine) base20 = rq(base20 * 1.8);
+        // 재작업 운송(왕복운임 150%) 견적이었다면 재견적도 동일하게 유지
+        if (it.isRework) { base20 = rq(base20 * 1.5); base40 = rq(base40 * 1.5); }
         // 새로 선택한 할증 우선, 없으면 원본 할증 유지 (중량/활대는 원본 값을 유지)
         // [버그 수정] 20FT/40FT는 중량 할증 기준이 달라 각각의 항목을 사용
         // [버그 수정] 시트에서 불러온 이력처럼 할증 항목(surchargeItems)이 없으면 할증 텍스트에서 복원 (기존엔 할증이 빠진 채 계산)
@@ -36220,8 +36402,9 @@ function calcRequote() {
         const newQ20 = rq(base20+amt20);
         const newQ40 = rq(base40+amt40);
         // [버그 수정] 재견적 결과에 기본운임/안전운임/수익/할증률도 새 기준으로 다시 계산 (기존엔 원본 값이 그대로 남음)
-        const scale20 = v => it.isCombine ? rq(v * 1.8) : v;
-        const scale40 = v => it.isFT45 ? rq(v * 1.125) : v;
+        const rw = v => it.isRework ? rq(v * 1.5) : v;
+        const scale20 = v => rw(it.isCombine ? rq(v * 1.8) : v);
+        const scale40 = v => rw(it.isFT45 ? rq(v * 1.125) : v);
         const s20 = scale20(rq(rb(row.p20s))), s40 = scale40(rq(rb(row.p40s)));
         const safe20 = mode==='share' ? rq(s20 + calcSurchAmt(s20, surchItems20)) : newQ20;
         const safe40 = mode==='share' ? rq(s40 + calcSurchAmt(s40, surchItems40)) : newQ40;
