@@ -11,7 +11,8 @@ rep('<a href="manual.html" target="_blank" style="background:#475569; color:whit
 rep('<div class="cart-badge" style="position:relative; z-index:2000;">', '<div class="cart-badge" style="display:none;">');
 rep('<div class="main-tabs" style="position:relative; z-index:1500;">', '<div class="main-tabs" style="display:none;">');
 const nl = String.fromCharCode(10);
-rep(`            <div class="dropdown-group-label">🏭 창고운임</div>${nl}            <div class="dropdown-item c-pt" onclick="selectOrigin('wh', '창고운임 (평택사무소)')">창고운임 (평택사무소)</div>${nl}`, '', 2);
+const whMenu = `            <div class="dropdown-group-label">🏭 창고운임</div>${nl}            <div class="dropdown-item c-pt" onclick="selectOrigin('wh', '창고운임 (평택사무소)')">창고운임 (평택사무소)</div>${nl}`;
+rep(whMenu, '', cnt(whMenu)); // 시기별 드롭다운마다 1개씩 (26년 8월·11월, 27년 1월 …)
 rep('<span>📊 화주 제출용 견적 설정</span>', '<span>📊 최종 운임 계산</span>');
 rep('<button class="copy-btn copy-btn-full" onclick="addToCart()" style="margin-top:8px; background:#166534; font-size:0.95rem;">🛒 견적 담기</button>', '');
 rep('<td class="row-title">견적가<br>', '<td class="row-title">청구운임<br>');
